@@ -114,6 +114,41 @@ services:
       - application-net
     command: [ "redis-server", "--appendonly", "yes" ]
 
+  mailpit:
+    image: ghcr.io/axllent/mailpit:v1.33.1
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    networks:
+      - application-net
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./backend/infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - application-net
+
+  grafana:
+    image: grafana/grafana:12.4.15
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: -local-grafana-admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./backend/infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./backend/infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - application-net
+
   backend:
     container_name: pokubuy-backend
     build:
@@ -127,11 +162,15 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
     networks:
       - application-net
     ports:
       - "8082:8080"
+      - "8083:8081"
     depends_on:
+      - postgres
       - kafka
       - redis
 
@@ -139,6 +178,8 @@ volumes:
   postgres-data:
   kafka-data:
   redis-data:
+  prometheus-data:
+  grafana-data:
 
 networks:
   keycloak-net:
